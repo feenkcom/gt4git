@@ -140,6 +140,26 @@ GtGitRepository >> announcer [
 	^ announcer
 ]
 
+{ #category : #'api - actions adding/removing' }
+GtGitRepository >> baselineChangesFrom: currentBaselines to: aCollectionOfNames [
+	"Answer the baselines to remove and the names of the baselines to add, to go from currentBaselines
+	to aCollectionOfNames, as removeAllFoundIn: does in both directions, but comparing by content:
+	the baselines are package names (Symbols), the names come from the tags of the repository form (Strings)"
+
+	| toRemove toAdd |
+	toRemove := currentBaselines
+			reject: [ :each | aCollectionOfNames includesSameContentAs: each ].
+	toAdd := OrderedCollection withAll: aCollectionOfNames.
+	currentBaselines
+		do: [ :each | 
+			toAdd
+				detect: [ :aName | aName sameContentAs: each ]
+				ifFound: [ :aName | toAdd remove: aName ]
+				ifNone: [  ] ].
+	^ {toRemove.
+		toAdd}
+]
+
 { #category : #accessing }
 GtGitRepository >> baselines [
 	^ ((self icebergWorkingCopy loadedPackages 
@@ -156,13 +176,7 @@ GtGitRepository >> baselinesDescription [
 		labelAptitude: [ BrGlamorousLabelAptitude new glamorousFormLabelStyle ];
 		accessor: (MAPluggableAccessor
 				read: #baselines
-				write: [ :aModel :aValue | 
-					aModel baselines
-						removeAllFoundIn: aValue;
-						do: [ :baseline | self removeBaseline: baseline ].
-					aValue
-						removeAllFoundIn: aModel baselines;
-						collect: [ :baseline | self addBaseline: baseline ] ]);
+				write: [ :aModel :aValue | aModel updateBaselines: aValue ]);
 		classes: {String};
 		blocListStencil: [ :aMemento :aDescription :aForm | 
 			| aTagger |
@@ -1730,6 +1744,17 @@ GtGitRepository >> statusModelInternal [
 	^ statusCollection ]
 		on: Error
 		do: [ :error | ^ {GtGitStatusUnknownError new message: error description} ]
+]
+
+{ #category : #'api - actions adding/removing' }
+GtGitRepository >> updateBaselines: aCollectionOfNames [
+	"Remove the baselines that are not among the given names and add a baseline for each new name.
+	The repository form passes the names of its tags (Strings)"
+
+	| changes |
+	changes := self baselineChangesFrom: self baselines to: aCollectionOfNames.
+	changes first do: [ :each | self removeBaseline: each ].
+	changes second do: [ :each | self addBaseline: each ]
 ]
 
 { #category : #'gt - extensions' }

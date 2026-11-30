@@ -5,6 +5,29 @@ Class {
 }
 
 { #category : #'examples - repository - model' }
+GtGitExamples >> baselineChangesForTypedBaselineNames [
+	"The repository form passes the names of its baseline tags as Strings, while the baselines
+	are package names (Symbols): only the baselines whose names changed are removed or added"
+
+	<gtExample>
+	<return: #Array>
+	| aModel changes |
+	aModel := self basicRepositoryModel.
+	changes := aModel
+			baselineChangesFrom: #(#BaselineOfOne #BaselineOfTwo) asOrderedCollection
+			to: #('BaselineOfOne' 'BaselineOfTwo' 'BaselineOfThree') asOrderedCollection.
+	self assert: changes first asArray equals: #().
+	self assert: changes second asArray equals: #('BaselineOfThree').
+
+	changes := aModel
+			baselineChangesFrom: #(#BaselineOfOne #BaselineOfTwo) asOrderedCollection
+			to: #('BaselineOfTwo') asOrderedCollection.
+	self assert: changes first asArray equals: #(#BaselineOfOne).
+	self assert: changes second asArray equals: #().
+	^ changes
+]
+
+{ #category : #'examples - repository - model' }
 GtGitExamples >> basicRepositoryElement [
 	<gtExample>
 	<return: #GtGitRepositoryElement>

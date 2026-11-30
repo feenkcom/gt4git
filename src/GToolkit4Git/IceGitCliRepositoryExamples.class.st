@@ -85,7 +85,7 @@ IceGitCliRepositoryExamples >> repositoryPackages [
 	| repo packages |
 	repo := self gt4gitRepository.
 	packages := repo packages.
-	self assert: (packages contains: [ :pkg | pkg name = 'GToolkit4Git' ]).
+	self assert: (packages contains: [ :pkg | pkg name = #GToolkit4Git ]).
 	^ packages
 ]
 
