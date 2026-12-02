@@ -55,7 +55,7 @@ IceWorkingCopy >> gtPackagesFor: aView [
 		actionStencil: [ :anElement | 
 				GtSpotterDropdownButtonStencil new
 					valuable: [ self packageOrganizer packages
-							reject: [ :aPackage | self packages anySatisfy: [ :anIcePackage | anIcePackage name = aPackage name ] ] ];
+							reject: [ :aPackage | self packages anySatisfy: [ :anIcePackage | anIcePackage name sameContentAs: aPackage name ] ] ];
 					tooltip: 'Add Package';
 					icon: BrGlamorousVectorIcons add;
 					objectActOn: [ :anActOnEvent :anItem | 
