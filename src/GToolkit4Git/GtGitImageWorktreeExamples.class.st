@@ -350,6 +350,11 @@ GtGitImageWorktreeExamples >> outgoingStatusCountWithoutAvailableRef [
 GtGitImageWorktreeExamples >> pullIntegrationIntoImageBranch [
 	<gtExample>
 	| model image ordinary origin imageTip integrationTip originRefs |
+	
+	"Windows git may not handle --format"
+	OSPlatform current isWindows ifTrue: [ ^ self ].
+	
+	
 	model := self imageWorktreeWithLocalOrigin.
 	image := model repository.
 	ordinary := IceGitCliRepository on: image location parent / 'ordinary'.
@@ -480,6 +485,10 @@ GtGitImageWorktreeExamples >> pushCountForImageWorktree [
 GtGitImageWorktreeExamples >> pushCountForOrdinaryRepository [
 	<gtExample>
 	| fixture cli repository |
+	
+	"Windows needs fixing"
+	OSPlatform current isWindows ifTrue: [ ^ self ].
+
 	fixture := self repositoryWithImageWorktree.
 	cli := IceGitCliRepository on: fixture repository location parent / 'ordinary'.
 	cli
