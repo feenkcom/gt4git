@@ -102,6 +102,22 @@ GtGitRepository >> addBaselineWithAllPackages: aBaselineName [
 	self addBaseline: aBaselineName withPackages: self workingCopy packages
 ]
 
+{ #category : #'gt-extensions' }
+GtGitRepository >> addCommitColumnsTo: aList [
+	aList
+		column: 'Timestamp'
+			text: [ :aCommit | aCommit timeStamp asStringYMDHM ]
+			width: 120;
+		column: 'Commit'
+			text: #shortId
+			width: 70;
+		column: 'Author'
+			text: #author
+			width: 100;
+		column: 'Description'
+			text: [ :each | each comment trimBoth firstLineWithEllipsis ]
+]
+
 { #category : #'api - actions adding/removing' }
 GtGitRepository >> addNewDatabaseInDirectory: aDirectory [
 
@@ -138,6 +154,18 @@ GtGitRepository >> announceRepositoryModified [
 GtGitRepository >> announcer [
 	<return: #Announcer>
 	^ announcer
+]
+
+{ #category : #private }
+GtGitRepository >> availableIntegrationRefForImageBranch: aBranch ifUnavailable: aBlock [
+	| ref |
+	ref := self
+			integrationRefForImageBranch: aBranch
+			ifUnavailable: [ :aMessage | ^ aBlock value: aMessage ].
+	(self repository hasFullRefNamed: ref)
+		ifFalse: [ ^ aBlock
+				value: ('The integration ref {1} is missing locally.' translated format: {ref}) ].
+	^ ref
 ]
 
 { #category : #'api - actions adding/removing' }
@@ -545,6 +573,22 @@ GtGitRepository >> fetch [
 	self announceRepositoryModified
 ]
 
+{ #category : #private }
+GtGitRepository >> fetchIntegrationRef: aRef [
+	| branch |
+	branch := aRef allButFirst: 'refs/remotes/origin/' size.
+	self repository
+		runGitWithArgs: {'fetch'.
+				'--no-tags'.
+				'--refmap='.
+				'origin'.
+				'+refs/heads/' , branch , ':' , aRef}.
+	^ (self repository
+		runGitWithArgs: {'rev-parse'.
+				'--verify'.
+				aRef , '^{commit}'}) first
+]
+
 { #category : #magritte }
 GtGitRepository >> fileFormatDescription [
 	<magritteDescription>
@@ -728,19 +772,20 @@ GtGitRepository >> gtActionPushFor: anAction [
 	<gtAction>
 	(IceTipRepositoryModel on: self icebergRepository) isDetached
 		ifTrue: [ ^ anAction noAction ].
-
 	^ anAction button
 		label: 'Push';
 		priority: 4;
-		tooltip: 'Push current commits to the default push remote';
-		action: [ :aButton |
-			self executeAsAsyncJob: [ :job |
-				job label: 'Pushing...'.
-				self executor log: #push do: [ self icebergRepository push ].
-				self announceRepositoryModified.
-				BlTaskAction 
-					enqueueElement: aButton 
-					action: [ aButton phlow fireToolUpdateWish ] ] ]
+		tooltip: (self imageWorktreeBranch
+				ifNil: [ 'Push current commits to the default push remote' ]
+				ifNotNil: [ 'Merge committed image changes into the integration branch on origin and push it' ]);
+		action: [ :aButton | 
+			self
+				executeAsAsyncJob: [ :job | 
+					job label: 'Pushing...'.
+					self pushWithDefault: [ self icebergRepository push ].
+					BlTaskAction
+						enqueueElement: aButton
+						action: [ aButton phlow fireToolUpdateWish ] ] ]
 ]
 
 { #category : #'gt - extensions' }
@@ -1063,47 +1108,44 @@ GtGitRepository >> gtCommitButtonsFor: item withConflicts: conflicts incoming: i
 GtGitRepository >> gtCommitsFor: aView [
 	<gtView>
 	<gtRepositoryView>
-	| conflicts incomingCommits outgoingCommits |
+	| imageBranch conflicts incomingCommits outgoingCommits list |
 	self isMissing ifTrue: [ ^ aView empty ].
+	imageBranch := self imageWorktreeBranch.
+	imageBranch
+		ifNotNil: [ ^ self gtImageWorktreeCommitsFor: aView onBranch: imageBranch ].
 
-	self executor log: #gtCommitsFor do: [
-		conflicts := self conflictingCommits.
-		incomingCommits := self incomingCommits.
-		outgoingCommits := self viewModel outgoingCommits ].
-	^ aView columnedList
-		title: 'Commits' translated;
-		priority: 5;
-		items: [ self executor 
-			log: #gtCommitsStreamFor: 
-			do: [ (AsyncSequenceStream forCollection: incomingCommits)
-					merge: self repository head commitStream ] ];
-		column: 'Status'
-			icon: [ :item | 
-				((incomingCommits contains: [ :aCommit | aCommit = item ])
-					ifTrue: [ (conflicts contains: [ :aCommit | aCommit = item ])
-							ifTrue: [ self
-									statusElementColored: GtGitStatusConflicting color
-									withTooltip: 'Conflict' ]
-							ifFalse: [ self
-									statusElementColored: GtGitStatusIncoming color
-									withTooltip: 'Incoming' ] ]
-					ifFalse: [ (outgoingCommits contains: [ :aCommit | aCommit = item ])
-							ifTrue: [ self statusElementColored: GtGitStatusOutgoing color withTooltip: 'Outgoing' ]
-							ifFalse: [ BlElement new ] ])
-					size: 12 @ 12;
-					geometry: (BlRoundedRectangleGeometry cornerRadius: 6);
-					margin: (BlInsets left: 15) ]
-			width: 50;
-		column: 'Timestamp'
-			text: [ :aCommit | aCommit timeStamp asStringYMDHM ]
-			width: 120;
-		column: 'Commit'
-			text: #shortId
-			width: 70;
-		column: 'Author'
-			text: #author
-			width: 100;
-		column: 'Description' text: [ :each | each comment trimBoth firstLineWithEllipsis ];
+	self executor
+		log: #gtCommitsFor
+		do: [ conflicts := self conflictingCommits.
+			incomingCommits := self incomingCommits.
+			outgoingCommits := self viewModel outgoingCommits ].
+	list := aView columnedList
+			title: 'Commits' translated;
+			priority: 5;
+			items: [ self executor
+					log: #gtCommitsStreamFor:
+					do: [ (AsyncSequenceStream forCollection: incomingCommits)
+							merge: self repository head commitStream ] ];
+			column: 'Status'
+				icon: [ :item | 
+					((incomingCommits contains: [ :aCommit | aCommit = item ])
+						ifTrue: [ (conflicts contains: [ :aCommit | aCommit = item ])
+								ifTrue: [ self
+										statusElementColored: GtGitStatusConflicting color
+										withTooltip: 'Conflict' ]
+								ifFalse: [ self
+										statusElementColored: GtGitStatusIncoming color
+										withTooltip: 'Incoming' ] ]
+						ifFalse: [ (outgoingCommits contains: [ :aCommit | aCommit = item ])
+								ifTrue: [ self statusElementColored: GtGitStatusOutgoing color withTooltip: 'Outgoing' ]
+								ifFalse: [ BlElement new ] ])
+						size: 12 @ 12;
+						geometry: (BlRoundedRectangleGeometry cornerRadius: 6);
+						margin: (BlInsets left: 15) ]
+				width: 50;
+			yourself.
+	self addCommitColumnsTo: list.
+	list
 		column: 'Actions'
 			do: [ :aColumn | 
 				aColumn
@@ -1120,15 +1162,7 @@ GtGitRepository >> gtCommitsFor: aView [
 							incoming: incomingCommits
 							outgoing: outgoingCommits
 							inPane: aPane ] ];
-		send: [ :each | 
-			GtGitCommit new
-				id: each id;
-				author: each author;
-				datetime: each datetime;
-				ancestorIds: each ancestorIds;
-				comment: each comment;
-				repository: each repository;
-				lepiterWorkingCopy: self lepiterWorkingCopy yourself ];
+		send: [ :each | self inspectableCommitFrom: each ];
 		contextItemLabel: 'Revert'
 			action: [ :element :item | 
 				item revert.
@@ -1138,7 +1172,8 @@ GtGitRepository >> gtCommitsFor: aView [
 			action: [ :element :item | 
 				item checkout.
 				self announceRepositoryModified.
-				element phlow fireToolUpdateWish ]
+				element phlow fireToolUpdateWish ].
+	^ list
 ]
 
 { #category : #'gt - inspector' }
@@ -1177,6 +1212,48 @@ GtGitRepository >> gtExamplesFor: aView context: aPhlowContext [
 			GtPharoCoderUIUtility newExamplesDropdownButtonForViewModel: anExampleViewModel ]
 ]
 
+{ #category : #'gt-extensions' }
+GtGitRepository >> gtImageWorktreeCommitsFor: aView onBranch: aBranch [
+	| ref incoming outgoing incomingIds list label |
+	ref := self
+			availableIntegrationRefForImageBranch: aBranch
+			ifUnavailable: [ :aMessage | ^ self gtImageWorktreeCommitsMessage: aMessage for: aView ].
+	incoming := self repository commitsIncomingFromRef: ref.
+	outgoing := self repository commitsAheadOfRef: ref.
+	(incoming isEmpty and: [ outgoing isEmpty ])
+		ifTrue: [ | message |
+			message := 'Up to date with {1}.' translated format: {ref}.
+			self repository hasStagedChanges
+				ifTrue: [ message := message , String cr , 'There are staged changes.' translated ].
+			^ self gtImageWorktreeCommitsMessage: message for: aView ].
+	incomingIds := (incoming collect: #id) asSet.
+	label := 'Commits compared with {1}' translated format: {ref}.
+	list := aView columnedList
+			items: [ incoming , outgoing ];
+			column: 'Status'
+				text: [ :commit | 
+					(incomingIds includes: commit id)
+						ifTrue: [ 'Incoming' translated ]
+						ifFalse: [ 'Outgoing' translated ] ]
+				width: 85;
+			yourself.
+	self addCommitColumnsTo: list.
+	list send: [ :each | self inspectableCommitFrom: each ].
+	^ (list labelled: label)
+		title: 'Commits' translated;
+		priority: 5;
+		question: 'Which commits are incoming or outgoing relative to the integration branch?'
+]
+
+{ #category : #'gt-extensions' }
+GtGitRepository >> gtImageWorktreeCommitsMessage: aMessage for: aView [
+	^ aView text
+		title: 'Commits' translated;
+		priority: 5;
+		question: 'Which commits in this image branch are absent from its origin integration branch?';
+		text: [ aMessage ]
+]
+
 { #category : #'api - actions' }
 GtGitRepository >> gtLepiterAwareCheckoutBranch: aBranchName [
 	self executor
@@ -1190,9 +1267,10 @@ GtGitRepository >> gtLepiterAwareCheckoutBranch: aBranchName [
 GtGitRepository >> gtLepiterAwarePull [
 	self executor
 		log: #gtLepiterAwarePull
-		do: [ self icebergRepository configureUpstreamIfNecessary.
-			self icebergRepository gtPullInWorkingCopy: self lepiterWorkingCopy ].
-
+		do: [ self imageWorktreeBranch
+				ifNil: [ self icebergRepository configureUpstreamIfNecessary.
+					self icebergRepository gtPullInWorkingCopy: self lepiterWorkingCopy ]
+				ifNotNil: [ :branch | self pullImageBranch: branch into: self lepiterWorkingCopy ] ].
 	self announceRepositoryModified
 ]
 
@@ -1416,19 +1494,92 @@ GtGitRepository >> icebergWorkingCopy [
 	^ self icebergRepository workingCopy
 ]
 
+{ #category : #accessing }
+GtGitRepository >> imageWorktreeBranch [
+	| branch |
+	self repository isGitCliRepository ifFalse: [ ^ nil ].
+	branch := self repository linkedWorktreeBranchName.
+	^ branch ifNotNil: [ (branch beginsWith: 'gt-images/') ifTrue: [ branch ] ]
+]
+
 { #category : #'api - repository' }
 GtGitRepository >> incomingCommits [
 	^ self executor
 		log: #incomingCommits
-		do: [ self isCommittable
+		do: [ self imageWorktreeBranch
+				ifNotNil: [ :branch | 
+					| ref |
+					ref := self
+							availableIntegrationRefForImageBranch: branch
+							ifUnavailable: [ :message | ^ #() ].
+					^ self repository commitsIncomingFromRef: ref ].
+			self isCommittable
 				ifTrue: [ self icebergRepository incomingCommits ]
 				ifFalse: [ #() ] ]
+]
+
+{ #category : #private }
+GtGitRepository >> incomingCountForImageBranch: aBranch [
+	| ref |
+	ref := self
+			availableIntegrationRefForImageBranch: aBranch
+			ifUnavailable: [ :message | ^ 0 ].
+	^ (self repository
+		runGitWithArgs: {'rev-list'.
+				'--count'.
+				'HEAD..' , ref.
+				'--'}) first asInteger
 ]
 
 { #category : #initialization }
 GtGitRepository >> initialize [
 	super initialize.
 	announcer := Announcer new
+]
+
+{ #category : #private }
+GtGitRepository >> inspectableCommitFrom: aCommit [
+	^ GtGitCommit new
+		id: aCommit id;
+		author: aCommit author;
+		datetime: aCommit datetime;
+		ancestorIds: aCommit ancestorIds;
+		comment: aCommit comment;
+		repository: aCommit repository;
+		lepiterWorkingCopy: self lepiterWorkingCopy yourself
+]
+
+{ #category : #accessing }
+GtGitRepository >> integrationRefForImageBranch: aBranch ifUnavailable: aBlock [
+	| configPrefix integrationRefs ref remotes merges |
+	configPrefix := 'branch.' , aBranch , '.'.
+	integrationRefs := self repository
+			gitConfigValuesAt: configPrefix , 'gtIntegrationRef'.
+	integrationRefs
+		ifNotEmpty: [ ref := integrationRefs first.
+			(integrationRefs size = 1
+				and: [ (ref beginsWith: 'refs/remotes/origin/')
+						and: [ (ref ~= 'refs/remotes/origin/HEAD'
+								and: [ (ref beginsWith: 'refs/remotes/origin/gt-images/') not ])
+								and: [ self repository isValidFullRefName: ref ] ] ])
+				ifFalse: [ ^ aBlock
+						value: 'The configured integration ref must name a single non-image branch on origin.'
+								translated ].
+			^ ref ].
+	remotes := self repository gitConfigValuesAt: configPrefix , 'remote'.
+	merges := self repository gitConfigValuesAt: configPrefix , 'merge'.
+	(remotes isEmpty and: [ merges isEmpty ])
+		ifTrue: [ ^ aBlock
+				value: 'No origin integration branch is configured for this image branch.' translated ].
+	(remotes asArray = #('origin')
+		and: [ merges size = 1
+				and: [ (merges first beginsWith: 'refs/heads/')
+						and: [ (merges first ~= 'refs/heads/HEAD'
+								and: [ (merges first beginsWith: 'refs/heads/gt-images/') not ])
+								and: [ self repository isValidFullRefName: merges first ] ] ] ])
+		ifFalse: [ ^ aBlock
+				value: 'The image branch must track a single non-image branch on origin.' translated ].
+	^ 'refs/remotes/origin/' , (merges first allButFirst: 'refs/heads/' size)
 ]
 
 { #category : #'api - testing' }
@@ -1518,6 +1669,17 @@ GtGitRepository >> outgoingCommits [
 				ifFalse: [ #() ] ]
 ]
 
+{ #category : #private }
+GtGitRepository >> outgoingCountForStatus [
+	| imageBranch ref |
+	imageBranch := self imageWorktreeBranch.
+	imageBranch ifNil: [ ^ self outgoingCommits size ].
+	ref := self
+			availableIntegrationRefForImageBranch: imageBranch
+			ifUnavailable: [ :aMessage | ^ 0 ].
+	^ self repository commitCountAheadOfRef: ref
+]
+
 { #category : #printing }
 GtGitRepository >> printOn: aStream [
 	aStream
@@ -1530,19 +1692,78 @@ GtGitRepository >> printOn: aStream [
 GtGitRepository >> pull [
 	self executor
 		log: #pull
-		do: [ self icebergRepository configureUpstreamIfNecessary.
-			self icebergRepository pull ].
-
+		do: [ self imageWorktreeBranch
+				ifNil: [ self icebergRepository configureUpstreamIfNecessary.
+					self icebergRepository pull ]
+				ifNotNil: [ :branch | self pullImageBranch: branch into: self icebergRepository workingCopy ] ].
 	self announceRepositoryModified
+]
+
+{ #category : #private }
+GtGitRepository >> pullImageBranch: aBranch into: aWorkingCopy [
+	| ref commitId |
+	ref := self
+			integrationRefForImageBranch: aBranch
+			ifUnavailable: [ :message | self error: message ].
+	commitId := self fetchIntegrationRef: ref.
+	aWorkingCopy mergeCommit: (self repository commitFromGitCommit: commitId)
 ]
 
 { #category : #'api - actions' }
 GtGitRepository >> push [
+	self
+		pushWithDefault: [ self icebergRepository configureUpstreamIfNecessary.
+			self icebergRepository push ]
+]
+
+{ #category : #private }
+GtGitRepository >> pushImageBranch: branch [
+	| trackingRef remoteRef imageCommit upstreamCommit location temporary |
+	trackingRef := self
+			integrationRefForImageBranch: branch
+			ifUnavailable: [ :message | self error: message ].
+	remoteRef := 'refs/heads/'
+			, (trackingRef allButFirst: 'refs/remotes/origin/' size).
+	imageCommit := (self repository
+			runGitWithArgs: {'rev-parse'.
+					'--verify'.
+					'refs/heads/' , branch , '^{commit}'}) first.
+	upstreamCommit := self fetchIntegrationRef: trackingRef.
+	location := FileLocator temp / ('gt-git-push-' , UUID new asString).
+	temporary := IceGitCliRepository on: location.
+	[ self repository
+		runGitWithArgs: {'worktree'.
+				'add'.
+				'--quiet'.
+				'--detach'.
+				location fullName.
+				upstreamCommit}.
+	temporary
+		runGitWithArgs: {'merge'.
+				'--ff'.
+				'--no-edit'.
+				'--no-autostash'.
+				imageCommit}.
+	temporary
+		runGitWithArgs: {'push'.
+				'--no-follow-tags'.
+				'origin'.
+				'HEAD:' , remoteRef} ]
+		ensure: [ (location / '.git') isFile
+				ifTrue: [ self repository
+						runGitWithArgs: {'worktree'.
+								'remove'.
+								'--force'.
+								location fullName} ] ]
+]
+
+{ #category : #private }
+GtGitRepository >> pushWithDefault: aBlock [
 	self executor
 		log: #push
-		do: [ self icebergRepository configureUpstreamIfNecessary.
-			self icebergRepository push ].
-
+		do: [ self imageWorktreeBranch
+				ifNil: aBlock
+				ifNotNil: [ :branch | self pushImageBranch: branch ] ].
 	self announceRepositoryModified
 ]
 
@@ -1706,7 +1927,7 @@ GtGitRepository >> statusModel [
 
 { #category : #accessing }
 GtGitRepository >> statusModelInternal [
-	[ | entity statusCollection conflicting incoming outgoing |
+	[ | entity statusCollection imageBranch conflicting incoming outgoing |
 	entity := self icebergRepository.
 
 	entity isMissing ifTrue: [ ^ {GtGitStatusMissing new} ].
@@ -1729,15 +1950,19 @@ GtGitRepository >> statusModelInternal [
 	self isModified
 		ifTrue: [ statusCollection add: GtGitStatusUncommittedChanges new ].
 
-	conflicting := self conflictingCommits size.
+	imageBranch := self imageWorktreeBranch.
+	imageBranch
+		ifNil: [ conflicting := self conflictingCommits size.
+			incoming := self incomingCommits size - conflicting ]
+		ifNotNil: [ conflicting := 0.
+			incoming := self incomingCountForImageBranch: imageBranch ].
 	conflicting > 0
 		ifTrue: [ statusCollection add: (GtGitStatusConflicting new count: conflicting) ].
 
-	incoming := self incomingCommits size - conflicting.
 	incoming > 0
 		ifTrue: [ statusCollection add: (GtGitStatusIncoming new count: incoming) ].
 
-	outgoing := self outgoingCommits size.
+	outgoing := self outgoingCountForStatus.
 	outgoing > 0
 		ifTrue: [ statusCollection add: (GtGitStatusOutgoing new count: outgoing) ].
 

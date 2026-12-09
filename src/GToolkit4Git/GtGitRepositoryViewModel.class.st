@@ -138,7 +138,14 @@ GtGitRepositoryViewModel >> onRepositoryModified: anAnnouncement [
 
 { #category : #accessing }
 GtGitRepositoryViewModel >> outgoingCommits [
+	| imageBranch ref |
 	self repositoryModel isCommittable not ifTrue: [ ^ {} ].
+	imageBranch := self repositoryModel imageWorktreeBranch.
+	imageBranch
+		ifNotNil: [ ref := self repositoryModel
+					availableIntegrationRefForImageBranch: imageBranch
+					ifUnavailable: [ :aMessage | ^ {} ].
+			^ self repositoryModel repository commitsAheadOfRef: ref ].
 
 	self repositoryModel repository branch hasUpstream
 		ifFalse: [ | repository |
