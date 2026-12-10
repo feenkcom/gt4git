@@ -65,6 +65,38 @@ IceNode >> gtResolveConflictActionForView: aView [
 ]
 
 { #category : #'*GToolkit4Git' }
+IceNode >> gtTwoPanesDiffElement [
+	| definition before after change stencil snippetStyler |
+	definition := self definition.
+	before := self value rightContents.
+	after := self value leftContents.
+	((definition isKindOf: IceCodeDefinition)
+		and: [ definition isMethodDefinition ])
+		ifTrue: [ ^ (GtMethodDiffElement
+				forClass: (definition contextClass ifNil: [ UndefinedObject ])
+				from: before
+				to: after
+				using: GtSmaCCDiffSplitter forPharo)
+				asScrollableDiffFromLabel: 'Repository:'
+				toLabel: 'Working Copy (local):' ].
+	change := definition class gtDiffChangeFrom: before to: after.
+	stencil := GtDiffElementWithLabelStencil new
+			fromLabelText: 'Repository:';
+			toLabelText: 'Working Copy (local):';
+			change: change.
+	(definition isKindOf: IceCodeDefinition)
+		ifTrue: [ snippetStyler := [ :source | 
+				GtPharoStyler new
+					coderViewModel: (GtPharoSnippetCoder forSource: source) asCoderViewModel;
+					yourself ].
+			stencil
+				leftStyler: (snippetStyler value: change from);
+				rightStyler: (snippetStyler value: change to) ]
+		ifFalse: [ stencil styler: definition class gtStyler ].
+	^ stencil create
+]
+
+{ #category : #'*GToolkit4Git' }
 IceNode >> gtViewChildrenTreeFor: aView [
 	<gtView>
 	
@@ -105,33 +137,7 @@ IceNode >> gtViewTwoPanesDiffFor: aView [
 	^ aView explicit
 		title: 'Diff';
 		priority: 19;
-		stencil: [ | aDefinition aChange aStencil |
-			aDefinition := self definition.
-			aChange := aDefinition class
-					gtDiffChangeFrom: self value rightContents
-					to: self value leftContents.
-			aStencil := GtDiffElementWithLabelStencil new
-					fromLabelText: 'Repository:';
-					toLabelText: 'Working Copy (local):';
-					change: aChange.
-			(aDefinition isKindOf: IceCodeDefinition)
-				ifTrue: [ | aStyler |
-					aStyler := [ :aSource | 
-						| aCoder |
-						aCoder := aDefinition isMethodDefinition
-								ifTrue: [ GtPharoMethodCoder new
-										behavior: (aDefinition contextClass ifNil: [ UndefinedObject ]);
-										sourceCodeSynchronously: (GtCoderExplicitStringSource new source: aSource);
-										yourself ]
-								ifFalse: [ GtPharoSnippetCoder forSource: aSource ].
-						GtPharoStyler new
-							coderViewModel: aCoder asCoderViewModel;
-							yourself ].
-					aStencil
-						leftStyler: (aStyler value: aChange from);
-						rightStyler: (aStyler value: aChange to) ]
-				ifFalse: [ aStencil styler: aDefinition class gtStyler ].
-			aStencil ];
+		stencil: [ self gtTwoPanesDiffElement ];
 		in: [ :currentView | 
 			self value isConflict
 				ifTrue: [ self gtResolveConflictActionForView: currentView ] ];
