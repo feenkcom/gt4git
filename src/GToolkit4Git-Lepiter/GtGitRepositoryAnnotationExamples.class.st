@@ -1,7 +1,7 @@
 Class {
 	#name : #GtGitRepositoryAnnotationExamples,
 	#superclass : #Object,
-	#category : #'GToolkit4Git-Examples'
+	#category : #'GToolkit4Git-Lepiter-Examples'
 }
 
 { #category : #support }
