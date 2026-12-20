@@ -1212,45 +1212,6 @@ GtGitRepository >> gtExamplesFor: aView context: aPhlowContext [
 			GtPharoCoderUIUtility newExamplesDropdownButtonForViewModel: anExampleViewModel ]
 ]
 
-{ #category : #actions }
-GtGitRepository >> gtGitRepositoryAnnotationBrowseFor: anAction [
-	<gtAction>
-	^ anAction button
-		target: GtGitRepositoryAnnotationTarget;
-		priority: 10;
-		label: 'Browse';
-		icon: BrGlamorousVectorIcons browse;
-		menuItemPreview: [ '{1}' format: {self name} ];
-		menuItemGroup: BrMenuItemGroupConfiguration navigation;
-		action: [ :anElement | anElement phlow spawnTool: (GtGitPhlowTool new repository: self) ]
-]
-
-{ #category : #actions }
-GtGitRepository >> gtGitRepositoryAnnotationCopyLinkFor: anAction [
-	<gtAction>
-	^ anAction button
-		target: GtGitRepositoryAnnotationTarget;
-		priority: 30;
-		label: 'Copy lepiter link';
-		icon: BrGlamorousVectorIcons clipboard;
-		menuItemPreview: [ '\{\{gtGitRepository:{1}\}\}' format: {self name} ];
-		menuItemGroup: BrMenuItemGroupConfiguration editing;
-		action: [ Clipboard clipboardText: ('\{\{gtGitRepository:{1}\}\}' format: {self name}) ]
-]
-
-{ #category : #actions }
-GtGitRepository >> gtGitRepositoryAnnotationCopyNameFor: anAction [
-	<gtAction>
-	^ anAction button
-		target: GtGitRepositoryAnnotationTarget;
-		priority: 20;
-		label: 'Copy name';
-		icon: BrGlamorousVectorIcons clipboard;
-		menuItemPreview: [ '{1}' format: {self name} ];
-		menuItemGroup: BrMenuItemGroupConfiguration editing;
-		action: [ Clipboard clipboardText: self name ]
-]
-
 { #category : #'gt-extensions' }
 GtGitRepository >> gtImageWorktreeCommitsFor: aView onBranch: aBranch [
 	| ref incoming outgoing incomingIds list label |
