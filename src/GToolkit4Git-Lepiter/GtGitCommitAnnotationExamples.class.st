@@ -27,6 +27,7 @@ GtGitCommitAnnotationExamples >> annotationFor: aString [
 { #category : #examples }
 GtGitCommitAnnotationExamples >> commitAnnotationMenu [
 	<gtExample>
+	<return: #GtExampleResultWithResources>
 	^ self
 		withExampleCommitDo: [ :commit | 
 			| menu labels |
@@ -86,6 +87,19 @@ GtGitCommitAnnotationExamples >> fullCommitAnnotation [
 			annotation ]
 ]
 
+{ #category : #private }
+GtGitCommitAnnotationExamples >> keep: aTemporaryRepository alive: anObject [
+	(anObject isKindOf: SmaCCParseNode)
+		ifTrue: [ anObject attributeNamed: #temporaryRepository put: aTemporaryRepository.
+			^ anObject ].
+	(anObject respondsTo: #userData)
+		ifTrue: [ anObject userData at: #temporaryRepository put: aTemporaryRepository.
+			^ anObject ].
+	^ GtExampleResultWithResources
+		result: anObject
+		resources: {aTemporaryRepository}
+]
+
 { #category : #support }
 GtGitCommitAnnotationExamples >> linkStringForCommitId: aCommitId [
 	^ '{{gtGitCommit:' , self exampleRepositoryName , '|commit=' , aCommitId , '}}'
@@ -131,26 +145,14 @@ GtGitCommitAnnotationExamples >> missingRepositoryCommitAnnotation [
 
 { #category : #support }
 GtGitCommitAnnotationExamples >> withExampleCommitDo: aBlock [
-	| directory repository file workingCopy |
-	directory := FileLocator temp
-			/ ('gt4git-commit-annotation-example-' , UUID new asString).
-	repository := GtIceRepositoryCreator new
-			location: directory;
-			createNewRepositoryNamed: self exampleRepositoryName.
-	file := repository location / 'example.txt'.
-	file
-		writeStreamDo: [ :out | 
-			(ZnNewLineWriterStream on: out)
-				<< 'example';
-				cr ].
-	repository addFileToIndex: file basename.
-	workingCopy := repository workingCopy.
-	workingCopy
-		commitChanges: workingCopy diffToReferenceCommit
-		withMessage: 'Example commit'
-		force: true.
-	IceRepository registerRepository: repository.
-	^ [ aBlock value: repository headCommit ]
-		ensure: [ IceRepository unregisterRepository: repository ifAbsent: [  ].
-			directory ensureDeleteAll ]
+	| aTemporaryRepository |
+	aTemporaryRepository := GtTemporaryGitRepository
+			named: self exampleRepositoryName.
+	^ self
+		keep: aTemporaryRepository
+		alive: (aBlock
+				value: (aTemporaryRepository
+						commitFileNamed: 'example.txt'
+						contents: 'example'
+						message: 'Example commit'))
 ]

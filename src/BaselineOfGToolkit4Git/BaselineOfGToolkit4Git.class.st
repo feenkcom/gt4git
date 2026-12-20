@@ -16,8 +16,11 @@ BaselineOfGToolkit4Git >> baseline: spec [
 				baseline: 'IcebergGitCli'
 				with: [ spec repository: 'github://feenkcom/iceberg-git-cli:main/src' ].
 			spec
+				baseline: 'GToolkitFileUtility'
+				with: [ spec repository: 'github://feenkcom/gtoolkit-utility:main/src' ].
+			spec
 				package: 'GToolkit4Git'
-				with: [ spec requires: #('Brick' 'IcebergGitCli') ].
+				with: [ spec requires: #('Brick' 'IcebergGitCli' 'GToolkitFileUtility') ].
 			spec
 				package: 'GToolkit4Git-Lepiter'
 				with: [ spec requires: #('GToolkit4Git') ].

@@ -41,7 +41,7 @@ LeGitAnnotationStylerExamples >> registrationIsIdempotent [
 { #category : #examples }
 LeGitAnnotationStylerExamples >> styleCommitAnnotation [
 	<gtExample>
-	<return: #BlText>
+	<return: #GtExampleResultWithResources>
 	| examples |
 	examples := GtGitCommitAnnotationExamples new.
 	^ examples
@@ -59,7 +59,7 @@ LeGitAnnotationStylerExamples >> styleCommitAnnotation [
 { #category : #examples }
 LeGitAnnotationStylerExamples >> styleMissingCommitAnnotation [
 	<gtExample>
-	<return: #BlText>
+	<return: #GtExampleResultWithResources>
 	| examples |
 	examples := GtGitCommitAnnotationExamples new.
 	^ examples
