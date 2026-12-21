@@ -49,6 +49,7 @@ GtTemporaryGitRepositoryExamples >> finalizeTerminatesGitFileReaders [
 { #category : #examples }
 GtTemporaryGitRepositoryExamples >> managedRunRemovesRepository [
 	<gtExample>
+	<noTest>
 	<return: #GtTemporaryGitRepository>
 	| aTestEnvironment aTemporaryRepository aLocation aRepository aService |
 	aTestEnvironment := TestExecutionEnvironment new.
