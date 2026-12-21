@@ -24,6 +24,29 @@ GtTemporaryGitRepositoryExamples >> committedFile [
 ]
 
 { #category : #examples }
+GtTemporaryGitRepositoryExamples >> finalizeTerminatesGitFileReaders [
+	<gtExample>
+	<return: #GtTemporaryGitRepository>
+	| aTemporaryRepository aRepository aLocation aReader |
+	aTemporaryRepository := GtTemporaryGitRepository
+			named: 'gt-temporary-git-reader-example'.
+	aTemporaryRepository
+		commitFileNamed: 'example.txt'
+		contents: 'example'
+		message: 'Example commit'.
+	aRepository := aTemporaryRepository repository.
+	aLocation := aRepository location.
+	aRepository headCommit fileSystem / 'example.txt'
+		readStreamDo: [ :aStream | aStream upToEnd ].
+	aReader := aRepository headCommit fileSystem fileSystem store gitFileReader.
+	self assert: (aReader instVarNamed: 'externalProcess') notNil.
+	aTemporaryRepository finalize.
+	self assert: (aReader instVarNamed: 'externalProcess') isNil.
+	self assert: aLocation exists not.
+	^ aTemporaryRepository
+]
+
+{ #category : #examples }
 GtTemporaryGitRepositoryExamples >> managedRunRemovesRepository [
 	<gtExample>
 	<return: #GtTemporaryGitRepository>

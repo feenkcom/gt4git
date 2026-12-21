@@ -75,7 +75,14 @@ GtTemporaryGitRepository >> finalize [
 	directory := nil.
 	aRepository
 		ifNotNil: [ [ aRepository forget.
-			aRepository free ] on: Error do: [ :anException | anException emit ] ].
+			(aRepository respondsTo: #gtTerminateFileReaders)
+				ifTrue: [ aRepository gtTerminateFileReaders ].
+			(aRepository respondsTo: #free) ifTrue: [ aRepository free ] ]
+				on: Error
+				do: [ :anException | 
+					GtSystemUtility
+						reportCatchedException: anException
+						named: ('{1}' format: {GtTemporaryGitRepository >> #finalize}) ] ].
 	aDirectory ifNotNil: [ aDirectory finalize ].
 	super finalize
 ]

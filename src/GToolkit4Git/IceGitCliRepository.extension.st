@@ -107,6 +107,14 @@ IceGitCliRepository >> gtStatusFor: aView [
 ]
 
 { #category : #'*GToolkit4Git' }
+IceGitCliRepository >> gtTerminateFileReaders [
+	GitCliCommitStore registry keys
+		do: [ :aStore | 
+			(aStore gtCommit notNil and: [ aStore gtCommit repository == self ])
+				ifTrue: [ aStore finalize ] ]
+]
+
+{ #category : #'*GToolkit4Git' }
 IceGitCliRepository class >> gtViewGitCallsIn: composite [
 	<gtClassView>
 	
