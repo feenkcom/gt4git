@@ -108,10 +108,18 @@ IceGitCliRepository >> gtStatusFor: aView [
 
 { #category : #'*GToolkit4Git' }
 IceGitCliRepository >> gtTerminateFileReaders [
+	| aDeadline someProcesses |
+	someProcesses := OrderedCollection new.
 	GitCliCommitStore registry keys
 		do: [ :aStore | 
 			(aStore gtCommit notNil and: [ aStore gtCommit repository == self ])
-				ifTrue: [ aStore finalize ] ]
+				ifTrue: [ aStore gtExternalProcess ifNotNil: [ :aProcess | someProcesses add: aProcess ].
+					aStore finalize ] ].
+	aDeadline := DateAndTime now + 5 seconds.
+	someProcesses
+		do: [ :aProcess | 
+			[ aProcess isRunning and: [ DateAndTime now < aDeadline ] ]
+				whileTrue: [ 50 milliseconds wait ] ]
 ]
 
 { #category : #'*GToolkit4Git' }

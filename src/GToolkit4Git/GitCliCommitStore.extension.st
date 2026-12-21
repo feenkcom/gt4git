@@ -4,3 +4,8 @@ Extension { #name : #GitCliCommitStore }
 GitCliCommitStore >> gtCommit [
 	^ commit
 ]
+
+{ #category : #'*GToolkit4Git' }
+GitCliCommitStore >> gtExternalProcess [
+	^ gitFileReader ifNotNil: [ :aReader | aReader gtExternalProcess ]
+]
