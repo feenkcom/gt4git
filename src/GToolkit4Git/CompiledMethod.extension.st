@@ -45,16 +45,39 @@ CompiledMethod >> hasFeenkRepositoryAvailable [
 
 { #category : #'*GToolkit4Git' }
 CompiledMethod >> isInAvailableGitRepositoryOwnedBy: anOwnerName [
-	"Answer whether my package is loaded from an Iceberg repository with a remote owned by anOwnerName."
-	| package |
+	^ self
+		isInAvailableGitRepositoryOwnedBy: anOwnerName
+		repositories: IceRepository registry
+		historyRecords: (GtGitRepositoryRegistryHistory hasInstance
+				ifTrue: [ GtGitRepositoryRegistryHistory instance records ]
+				ifFalse: [ #() ])
+]
+
+{ #category : #'*GToolkit4Git' }
+CompiledMethod >> isInAvailableGitRepositoryOwnedBy: anOwnerName repositories: repositories historyRecords: historyRecords [
+	| package matchingRepositories |
 	package := self isExtension
-		ifTrue: [ self package ]
-		ifFalse: [ self methodClass package ].
+			ifTrue: [ self package ]
+			ifFalse: [ self methodClass package ].
 	package ifNil: [ ^ false ].
-	^ IceRepository registry anySatisfy: [ :repository |
-		(repository includesPackageNamed: package name)
-			and: [ repository remotes anySatisfy: [ :remote |
-				(remote detailedInfo asDictionary
-					at: 'Repo Owner'
-					ifAbsent: [ nil ]) = anOwnerName ] ] ]
+	matchingRepositories := repositories
+			select: [ :repository | repository includesPackageNamed: package name ].
+	matchingRepositories
+		ifNotEmpty: [ ^ matchingRepositories
+				anySatisfy: [ :repository | 
+					repository remotes
+						anySatisfy: [ :remote | 
+							(remote detailedInfo asDictionary at: 'Repo Owner' ifAbsent: [ nil ])
+								= anOwnerName ] ] ].
+	^ historyRecords
+		anySatisfy: [ :record | 
+			(record includesPackageNamed: package name)
+				and: [ record originUrl notNil
+						and: [ | remote |
+							remote := [ IceGitRemote url: record originUrl ]
+									on: Error
+									do: [ :error | nil ].
+							remote notNil
+								and: [ (remote detailedInfo asDictionary at: 'Repo Owner' ifAbsent: [ nil ])
+										= anOwnerName ] ] ] ]
 ]
