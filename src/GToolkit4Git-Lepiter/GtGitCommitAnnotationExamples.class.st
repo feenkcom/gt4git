@@ -25,6 +25,28 @@ GtGitCommitAnnotationExamples >> annotationFor: aString [
 ]
 
 { #category : #examples }
+GtGitCommitAnnotationExamples >> browseRepositoryFromCommitAnnotation [
+	<gtExample>
+	<return: #GtExampleResultWithResources>
+	^ self
+		withExampleCommitDo: [ :commit | 
+			| action host tool |
+			action := (GtGitCommitAnnotationTarget actionsForObject: commit)
+					detect: [ :each | each label = 'Browse repository' ].
+			host := BlElement new.
+			host
+				when: GtPhlowObjectToSpawn
+				do: [ :event | 
+					tool := event tool.
+					event consumed: true ].
+			action performActionOn: host.
+			self assert: (tool isKindOf: GtGitPhlowTool).
+			self assert: (tool repository isKindOf: GtGitRepository).
+			self assert: tool repository icebergRepository == commit repository.
+			tool ]
+]
+
+{ #category : #examples }
 GtGitCommitAnnotationExamples >> commitAnnotationMenu [
 	<gtExample>
 	<return: #GtExampleResultWithResources>
@@ -35,11 +57,16 @@ GtGitCommitAnnotationExamples >> commitAnnotationMenu [
 					menuItemsForObject: commit
 					hostElement: BlElement new.
 			labels := menu items collect: [ :each | each gtItemLabel asString ].
-			self assert: labels size equals: 3.
-			self assert: labels first equals: 'Browse ' , commit shortId.
-			self assert: labels second equals: 'Copy id ' , commit id.
+			self assert: labels size equals: 4.
 			self
-				assert: labels third
+				assert: labels first
+				equals: 'Browse repository ' , self exampleRepositoryName.
+			self
+				assert: labels second
+				equals: 'Browse commit ' , self exampleRepositoryName , '/' , commit shortId.
+			self assert: labels third equals: 'Copy id ' , commit id.
+			self
+				assert: labels fourth
 				equals: 'Copy lepiter link ' , commit gtGitCommitAnnotationLink.
 			self
 				assert: commit gtGitCommitAnnotationLink
