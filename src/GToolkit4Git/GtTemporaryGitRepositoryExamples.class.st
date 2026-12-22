@@ -68,7 +68,6 @@ GtTemporaryGitRepositoryExamples >> finalizeTerminatesGitFileReaders [
 { #category : #examples }
 GtTemporaryGitRepositoryExamples >> managedRunRemovesRepository [
 	<gtExample>
-	<noTest>
 	<return: #GtTemporaryGitRepository>
 	| aTestEnvironment aTemporaryRepository aLocation aRepository aService |
 	aTestEnvironment := TestExecutionEnvironment new.
@@ -83,15 +82,59 @@ GtTemporaryGitRepositoryExamples >> managedRunRemovesRepository [
 						message: 'Example commit'.
 					aRepository := aTemporaryRepository repository.
 					aLocation := aRepository location.
-					self assert: aService isEnabled description: [ 'The test service is not enabled in a managed run' ].
-					self assert: (aService repositories includes: aTemporaryRepository) description: [ 'The test service does not hold the temporary repository' ].
-					self assert: aLocation exists description: [ 'The repository directory does not exist: ' , aLocation fullName ].
-					self assert: (IceRepository registry includes: aRepository) description: [ 'The repository is not registered in Iceberg' ].
+					self
+						assert: aService isEnabled
+						description: [ 'The test service is not enabled in a managed run' ].
+					self
+						assert: (aService repositories includes: aTemporaryRepository)
+						description: [ 'The test service does not hold the temporary repository' ].
+					self
+						assert: aLocation exists
+						description: [ 'The repository directory does not exist: ' , aLocation fullName ].
+					self
+						assert: (IceRepository registry includes: aRepository)
+						description: [ 'The repository is not registered in Iceberg' ].
 					aTestEnvironment cleanUpAfterTest ] ].
-	self assert: aLocation exists not description: [ 'The repository directory still exists: ' , aLocation fullName ].
-	self assert: (IceRepository registry includes: aRepository) not description: [ 'The repository is still registered in Iceberg' ].
-	self assert: aTemporaryRepository repository isNil description: [ 'The temporary repository still references its repository' ].
-	self assert: aService repositories isEmpty description: [ 'The test service still holds repositories: ' , aService repositories printString ].
+	self
+		assert: aLocation exists not
+		description: [ 'The repository directory still exists: ' , aLocation fullName ].
+	self
+		assert: (IceRepository registry includes: aRepository) not
+		description: [ 'The repository is still registered in Iceberg' ].
+	self
+		assert: aTemporaryRepository repository isNil
+		description: [ 'The temporary repository still references its repository' ].
+	self
+		assert: aService repositories isEmpty
+		description: [ 'The test service still holds repositories: '
+				, aService repositories printString ].
+	^ aTemporaryRepository
+]
+
+{ #category : #examples }
+GtTemporaryGitRepositoryExamples >> managedRunRemovesRepositoryWithLiveReader [
+	<gtExample>
+	<return: #GtTemporaryGitRepository>
+	| aTestEnvironment aTemporaryRepository aLocation |
+	aTestEnvironment := TestExecutionEnvironment new.
+	DefaultExecutionEnvironment
+		beActiveDuring: [ aTestEnvironment
+				beActiveDuring: [ aTemporaryRepository := GtTemporaryGitRepository
+							named: 'gt-temporary-git-reader-example'.
+					aTemporaryRepository
+						commitFileNamed: 'example.txt'
+						contents: 'example'
+						message: 'Example commit'.
+					aTemporaryRepository repository headCommit fileSystem / 'example.txt'
+						readStreamDo: [ :aStream | aStream upToEnd ].
+					aLocation := aTemporaryRepository repository location.
+					aTestEnvironment cleanUpAfterTest ] ].
+	self
+		assert: aLocation exists not
+		description: [ 'The repository directory still exists: ' , aLocation fullName ].
+	self
+		assert: aLocation parent exists not
+		description: [ 'The temporary directory still exists: ' , aLocation parent fullName ].
 	^ aTemporaryRepository
 ]
 
