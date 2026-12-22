@@ -49,11 +49,12 @@ GtTemporaryGitRepository >> createNewRepositoryNamed: aRepositoryName [
 	self
 		assert: [ repository isNil ]
 		description: [ 'Repository can be created only once' ].
-	directory := GtTemporaryDirectory new
-			prefix: 'gt-temporary-git-'
+	directory := FileReference
+			newTempFilePrefix: 'gt-temporary-git-'
 			suffix: '-repository'.
+	directory ensureCreateDirectory.
 	repository := GtIceRepositoryCreator new
-			location: directory reference / aRepositoryName;
+			location: directory / aRepositoryName;
 			createNewRepositoryNamed: aRepositoryName.
 	IceRepository registerRepository: repository.
 	self class finalizationRegistry add: self.
@@ -62,7 +63,7 @@ GtTemporaryGitRepository >> createNewRepositoryNamed: aRepositoryName [
 
 { #category : #accessing }
 GtTemporaryGitRepository >> directory [
-	<return: #GtTemporaryDirectory>
+	<return: #FileReference>
 	^ directory
 ]
 
@@ -76,14 +77,19 @@ GtTemporaryGitRepository >> finalize [
 	aRepository
 		ifNotNil: [ [ aRepository forget.
 			(aRepository respondsTo: #gtTerminateFileReaders)
-				ifTrue: [ aRepository gtTerminateFileReaders ].
-			(aRepository respondsTo: #free) ifTrue: [ aRepository free ] ]
+				ifTrue: [ aRepository gtTerminateFileReaders ] ]
 				on: Error
 				do: [ :anException | 
 					GtSystemUtility
 						reportCatchedException: anException
 						named: ('{1}' format: {GtTemporaryGitRepository >> #finalize}) ] ].
-	aDirectory ifNotNil: [ aDirectory finalize ].
+	aDirectory
+		ifNotNil: [ [ aDirectory gtDeleteAllWithRetries ]
+				on: Error
+				do: [ :anException | 
+					GtSystemUtility
+						reportCatchedException: anException
+						named: ('{1}' format: {GtTemporaryGitRepository >> #finalize}) ] ].
 	super finalize
 ]
 
