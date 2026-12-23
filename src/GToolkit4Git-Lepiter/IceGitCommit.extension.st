@@ -6,9 +6,9 @@ IceGitCommit >> gtGitCommitAnnotationBrowseFor: anAction [
 	^ anAction button
 		target: GtGitCommitAnnotationTarget;
 		priority: 10;
-		label: 'Browse';
+		label: 'Browse commit';
 		icon: BrGlamorousVectorIcons browse;
-		menuItemPreview: [ '{1}' format: {self shortId} ];
+		menuItemPreview: [ '{1}/{2}' format: {self repository name. self shortId} ];
 		menuItemGroup: BrMenuItemGroupConfiguration navigation;
 		action: [ :anElement | anElement phlow spawnObject: self ]
 ]
@@ -44,4 +44,20 @@ IceGitCommit >> gtGitCommitAnnotationLink [
 	^ '\{\{gtGitCommit:{1}|commit={2}\}\}'
 		format: {self repository name.
 				self shortId}
+]
+
+{ #category : #'*GToolkit4Git-Lepiter' }
+IceGitCommit >> gtGitRepositoryAnnotationBrowseFor: anAction [
+	<gtAction>
+	^ anAction button
+		target: GtGitCommitAnnotationTarget;
+		priority: 9;
+		label: 'Browse repository';
+		icon: BrGlamorousVectorIcons browse;
+		menuItemPreview: [ '{1}' format: {self repository name} ];
+		menuItemGroup: BrMenuItemGroupConfiguration navigation;
+		action: [ :anElement | 
+			anElement phlow
+				spawnTool: (GtGitPhlowTool new
+						repository: (GtGitRepository fromIcebergRepository: self repository)) ]
 ]
