@@ -10,13 +10,13 @@ BaselineOfGToolkit4Git >> baseline: spec [
 	spec for: #'common' do: [
 		spec
 			baseline: 'Brick' with: [
-				spec repository: 'github://feenkcom/Brick:v0.9.236/src' ].
+				spec repository: 'github://feenkcom/Brick:v0.9.237/src' ].
 		spec
 			baseline: 'IcebergGitCli' with: [
-				spec repository: 'github://feenkcom/iceberg-git-cli:v0.6.215/src' ].
+				spec repository: 'github://feenkcom/iceberg-git-cli:v0.6.216/src' ].
 		spec
 			baseline: 'GToolkitFileUtility' with: [
-				spec repository: 'github://feenkcom/gtoolkit-utility:v0.9.89/src' ].
+				spec repository: 'github://feenkcom/gtoolkit-utility:v0.9.90/src' ].
 
 		spec package: 'GToolkit4Git' with: [
 			spec requires: #(#Brick #IcebergGitCli #GToolkitFileUtility) ].

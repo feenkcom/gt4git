@@ -1,7 +1,7 @@
 {
 	"repositories" : {
-		"github://feenkcom/Brick/src" : "v0.9.236",
-		"github://feenkcom/gtoolkit-utility/src" : "v0.9.89",
-		"github://feenkcom/iceberg-git-cli/src" : "v0.6.215"
+		"github://feenkcom/Brick/src" : "v0.9.237",
+		"github://feenkcom/gtoolkit-utility/src" : "v0.9.90",
+		"github://feenkcom/iceberg-git-cli/src" : "v0.6.216"
 	}
 }
