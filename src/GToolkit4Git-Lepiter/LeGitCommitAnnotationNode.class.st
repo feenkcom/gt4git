@@ -30,7 +30,13 @@ LeGitCommitAnnotationNode >> contextMenuModelForHostElement: aHostElement [
 
 { #category : #accessing }
 LeGitCommitAnnotationNode >> defaultExportLabel [
-	^ self commitId ifNil: [ self repositoryName ifNil: [ '' ] ]
+	| aName aHash |
+	aName := self repositoryName.
+	aHash := self imageObject
+			ifNil: [ self commitId ]
+			ifNotNil: [ :aCommit | aCommit shortId ].
+	aHash ifNil: [ ^ aName ifNil: [ '' ] ].
+	^ aName ifNil: [ aHash ] ifNotNil: [ aName , '@' , aHash ]
 ]
 
 { #category : #accessing }

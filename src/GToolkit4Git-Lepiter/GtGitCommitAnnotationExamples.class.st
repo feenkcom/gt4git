@@ -92,7 +92,8 @@ GtGitCommitAnnotationExamples >> commitAnnotationScripter [
 					step
 						label: 'Commit link is rendered';
 						// LeTextSnippetAttributeLabelElementId;
-						value: [ :button | button label asString ] equals: commit shortId ].
+						value: [ :button | button label asString ]
+							equals: self exampleRepositoryName , '@' , commit shortId ].
 			scripter ]
 ]
 
