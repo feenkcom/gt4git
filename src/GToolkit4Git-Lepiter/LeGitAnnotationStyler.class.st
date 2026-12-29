@@ -90,7 +90,9 @@ LeGitAnnotationStyler >> visitGitCommitAnnotation: anAnnotation [
 		styleButton: anAnnotation
 		label: (anAnnotation hasLabel
 				ifTrue: [ anAnnotation label ]
-				ifFalse: [ anAnnotation imageObject ifNil: [ '' ] ifNotNil: [ :v | v shortId ] ])
+				ifFalse: [ anAnnotation imageObject
+						ifNil: [ '' ]
+						ifNotNil: [ :aCommit | anAnnotation repositoryName , '@' , aCommit shortId ] ])
 		tool: [ GtInspectorTool forObject: anAnnotation imageObject ]
 ]
 

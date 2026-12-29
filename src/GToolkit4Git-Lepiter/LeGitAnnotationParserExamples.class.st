@@ -42,7 +42,7 @@ LeGitAnnotationParserExamples >> commitAnnotation [
 	self assert: annotation repositoryName equals: 'gt4git'.
 	self assert: annotation commitId equals: '920da2b'.
 	self assert: annotation hasLabel not.
-	self assert: annotation exportLabel equals: '920da2b'.
+	self assert: annotation exportLabel equals: 'gt4git@920da2b'.
 	^ annotation
 ]
 

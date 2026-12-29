@@ -22,7 +22,7 @@ LeGitAnnotationExportExamples >> htmlHeaderWithGitAnnotation [
 	self assertHtml: html includes: 'id="fixed-in"'.
 	self
 		assertHtml: html
-		includes: '<code class="annotation annotation-label annotation-label-git-commit">920da2b</code>'.
+		includes: '<code class="annotation annotation-label annotation-label-git-commit">gt4git@920da2b</code>'.
 	^ LeHtmlVisitorHolder new
 		visitor: visitor;
 		snippet: snippet
@@ -42,7 +42,7 @@ LeGitAnnotationExportExamples >> htmlTextSnippetWithGitAnnotations [
 		includes: '<code class="annotation annotation-label annotation-label-git-repository">no-such-repository</code>'.
 	self
 		assertHtml: html
-		includes: '<code class="annotation annotation-label annotation-label-git-commit">920da2b</code>'.
+		includes: '<code class="annotation annotation-label annotation-label-git-commit">no-such-repository@920da2b</code>'.
 	self
 		assertHtml: html
 		includes: '<code class="annotation annotation-label annotation-label-git-commit">the fix</code>'.
@@ -81,7 +81,7 @@ LeGitAnnotationExportExamples >> markdownPageWithGitAnnotations [
 			export.
 	self
 		assert: (exporter contents
-				includesSubstring: 'Use `no-such-repository` at `920da2b` or `the fix`').
+				includesSubstring: 'Use `no-such-repository` at `no-such-repository@920da2b` or `the fix`').
 	self assert: exporter diagnostics isEmpty.
 	^ exporter
 ]
@@ -96,7 +96,9 @@ LeGitAnnotationExportExamples >> postAbstractTextSnippetWithGitAnnotations [
 			context: LeHtmlContext new;
 			snippet: snippet.
 	html := visitor contentsFor: snippet.
-	self assertHtml: html equals: 'Use no-such-repository at 920da2b or the fix'.
+	self
+		assertHtml: html
+		equals: 'Use no-such-repository at no-such-repository@920da2b or the fix'.
 	^ LeHtmlVisitorHolder new
 		visitor: visitor;
 		snippet: snippet
