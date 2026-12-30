@@ -27,25 +27,32 @@ GtGitImageWorktreeBranchExamples >> branchDetails [
 { #category : #examples }
 GtGitImageWorktreeBranchExamples >> branchSelection [
 	<gtExample>
-	| manager view branch selected detachedView detached |
-	manager := GtGitImageWorktreesExamples new discovery.
+	| manager registrations branches view branch selected detachedView detached |
+	registrations := self registrations.
+	manager := GtGitImageWorktrees new
+			cacheDirectory: FileSystem memory root;
+			yourself.
+	branches := manager branchesFrom: registrations.
 	view := manager gtWorktreesFor: GtPhlowView empty.
-	branch := view itemsProviderComputation value first.
-	selected := view transformation transformedValueFrom: branch selection: #(1).
+	view items: [ branches. ].
+	branch := view itemsProviderComputation value last.
+	selected := view transformation transformedValueFrom: branch selection: #(2).
 	self assert: selected == branch.
 	self assert: selected class equals: GtGitImageWorktreeBranch.
 	self assert: selected branch equals: 'refs/heads/gt-images/example'.
-	self assert: selected registrations size equals: 1.
+	self assert: selected registrations equals: (registrations first: 2).
 	detachedView := manager gtDetachedWorktreesFor: GtPhlowView empty.
+	detachedView items: [ registrations select: [ :each | each branch isNil. ]. ].
 	detached := detachedView itemsProviderComputation value first.
+	self assert: detached == registrations third.
 	self assert: detached branch isNil.
 	self assert: detached exists not.
 	self
 		assert: (detachedView transformation transformedValueFrom: detached selection: #(1))
 				== detached.
 	self
-		assert: (selected registrations , {detached}) size
-		equals: manager registrations size.
+		assert: ((branches flatCollect: #registrations) , {detached}) size
+		equals: registrations size.
 	^ manager.
 ]
 
