@@ -156,6 +156,16 @@ GtGitRepository >> announcer [
 	^ announcer
 ]
 
+{ #category : #'integration operations' }
+GtGitRepository >> assertPushDestination: expectedDestination [
+	| actual |
+	actual := self effectivePushOrigin.
+	expectedDestination ifNil: [ ^ self. ].
+	(actual = expectedDestination first
+		and: [ (self pushOriginKeyFor: actual) = expectedDestination fourth. ])
+		ifFalse: [ self error: 'Push destination changed after review; no push was run.'. ].
+]
+
 { #category : #private }
 GtGitRepository >> availableIntegrationRefForImageBranch: aBranch ifUnavailable: aBlock [
 	| ref |
@@ -519,6 +529,34 @@ GtGitRepository >> databasesDescription [
 					(aMemento readObservableValueUsing: aDescription) observe: anElementSink ] ]
 ]
 
+{ #category : #'image branches' }
+GtGitRepository >> effectiveFetchOrigin [
+	| executor text |
+	executor := IceGitCliPlatform current executor.
+	executor repository: self repository.
+	text := (executor
+			runGitRawWithArgs: #('remote' 'get-url' 'origin')
+			for: thisContext selector) utf8Decoded.
+	^ (text isNotEmpty and: [ text last = Character lf. ])
+		ifTrue: [ text allButLast. ]
+		ifFalse: [ text. ].
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> effectivePushOrigin [
+	| executor text urls |
+	executor := IceGitCliPlatform current executor.
+	executor repository: self repository.
+	text := (executor
+			runGitRawWithArgs: #('remote' 'get-url' '--push' '--all' 'origin')
+			for: thisContext selector) utf8Decoded.
+	urls := text lines.
+	urls size = 1
+		ifFalse: [ self error: 'Push requires exactly one effective origin push URL.'. ].
+	urls first ifEmpty: [ self error: 'Push origin URL is empty.'. ].
+	^ urls first.
+]
+
 { #category : #'gt - extensions' }
 GtGitRepository >> executeAsAsyncJob: block [
 	| gtJob |
@@ -575,8 +613,15 @@ GtGitRepository >> fetch [
 
 { #category : #private }
 GtGitRepository >> fetchIntegrationRef: aRef [
+	^ self fetchIntegrationRef: aRef expectedOrigin: nil.
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> fetchIntegrationRef: aRef expectedOrigin: expectedOrigin [
 	| branch |
 	branch := aRef allButFirst: 'refs/remotes/origin/' size.
+	(expectedOrigin notNil and: [ self effectiveFetchOrigin ~= expectedOrigin. ])
+		ifTrue: [ self error: 'Origin fetch destination changed after review; no fetch was run.'. ].
 	self repository
 		runGitWithArgs: {'fetch'.
 				'--no-tags'.
@@ -586,7 +631,7 @@ GtGitRepository >> fetchIntegrationRef: aRef [
 	^ (self repository
 		runGitWithArgs: {'rev-parse'.
 				'--verify'.
-				aRef , '^{commit}'}) first
+				aRef , '^{commit}'}) first.
 ]
 
 { #category : #magritte }
@@ -1549,37 +1594,55 @@ GtGitRepository >> inspectableCommitFrom: aCommit [
 		lepiterWorkingCopy: self lepiterWorkingCopy yourself
 ]
 
-{ #category : #accessing }
-GtGitRepository >> integrationRefForImageBranch: aBranch ifUnavailable: aBlock [
-	| configPrefix integrationRefs ref remotes merges |
+{ #category : #private }
+GtGitRepository >> integrationRefForImageBranch: aBranch fallback: fallbackRef ifUnavailable: aBlock [
+	^ self
+		integrationRefForImageBranch: aBranch
+		fallbackDo: [ fallbackRef. ]
+		ifUnavailable: aBlock.
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> integrationRefForImageBranch: aBranch fallbackDo: fallbackComputation ifUnavailable: aBlock [
+	| configPrefix integrationRefs remotes merges fallbackRef |
 	configPrefix := 'branch.' , aBranch , '.'.
 	integrationRefs := self repository
 			gitConfigValuesAt: configPrefix , 'gtIntegrationRef'.
 	integrationRefs
-		ifNotEmpty: [ ref := integrationRefs first.
-			(integrationRefs size = 1
-				and: [ (ref beginsWith: 'refs/remotes/origin/')
-						and: [ (ref ~= 'refs/remotes/origin/HEAD'
-								and: [ (ref beginsWith: 'refs/remotes/origin/gt-images/') not ])
-								and: [ self repository isValidFullRefName: ref ] ] ])
+		ifNotEmpty: [ integrationRefs size = 1
 				ifFalse: [ ^ aBlock
+						value: 'The configured integration ref must name a single non-image branch on origin.'. ].
+			^ self
+				validatedIntegrationRef: integrationRefs first
+				ifUnavailable: [ :message | 
+					aBlock
 						value: 'The configured integration ref must name a single non-image branch on origin.'
-								translated ].
-			^ ref ].
+								translated. ]. ].
 	remotes := self repository gitConfigValuesAt: configPrefix , 'remote'.
 	merges := self repository gitConfigValuesAt: configPrefix , 'merge'.
-	(remotes isEmpty and: [ merges isEmpty ])
-		ifTrue: [ ^ aBlock
-				value: 'No origin integration branch is configured for this image branch.' translated ].
+	(remotes isEmpty and: [ merges isEmpty. ])
+		ifTrue: [ fallbackRef := fallbackComputation value.
+			fallbackRef
+				ifNil: [ ^ aBlock
+						value: 'No origin integration branch is configured for this image branch.'. ].
+			^ self validatedIntegrationRef: fallbackRef ifUnavailable: aBlock. ].
 	(remotes asArray = #('origin')
-		and: [ merges size = 1
-				and: [ (merges first beginsWith: 'refs/heads/')
-						and: [ (merges first ~= 'refs/heads/HEAD'
-								and: [ (merges first beginsWith: 'refs/heads/gt-images/') not ])
-								and: [ self repository isValidFullRefName: merges first ] ] ] ])
+		and: [ merges size = 1 and: [ merges first beginsWith: 'refs/heads/'. ]. ])
 		ifFalse: [ ^ aBlock
-				value: 'The image branch must track a single non-image branch on origin.' translated ].
-	^ 'refs/remotes/origin/' , (merges first allButFirst: 'refs/heads/' size)
+				value: 'The image branch must track a single non-image branch on origin.'. ].
+	^ self
+		validatedIntegrationRef: 'refs/remotes/origin/' , (merges first allButFirst: 'refs/heads/' size)
+		ifUnavailable: [ :message | 
+			aBlock
+				value: 'The image branch must track a single non-image branch on origin.' translated. ].
+]
+
+{ #category : #accessing }
+GtGitRepository >> integrationRefForImageBranch: aBranch ifUnavailable: aBlock [
+	^ self
+		integrationRefForImageBranch: aBranch
+		fallback: nil
+		ifUnavailable: aBlock.
 ]
 
 { #category : #'api - testing' }
@@ -1639,6 +1702,32 @@ GtGitRepository >> onRepositoryModifiedAnnouncement: anAnnouncement [
 	anAnnouncement repository = self icebergRepository ifTrue: [ ^ self ].
 	
 	self announce: anAnnouncement
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> originDefaultIntegrationRefIfUnavailable: aBlock [
+	| refs ref |
+	refs := [ self repository
+			runGitWithArgs: #('symbolic-ref' '--quiet' 'refs/remotes/origin/HEAD'). ]
+			on: Error
+			do: [ :error | 
+				^ aBlock
+					value: 'Origin default branch is unavailable: refs/remotes/origin/HEAD must be symbolic.'. ].
+	refs size = 1
+		ifFalse: [ ^ aBlock
+				value: 'Origin default branch must resolve to one non-image branch on origin.'. ].
+	ref := self
+			validatedIntegrationRef: refs first
+			ifUnavailable: [ :message | 
+				^ aBlock
+					value: 'Origin default branch must resolve to one non-image branch on origin.'. ].
+	[ self repository
+		runGitWithArgs: {'rev-parse'.
+				'--verify'.
+				ref , '^{commit}'}. ]
+		on: Error
+		do: [ :error | ^ aBlock value: 'Origin default branch target is unavailable locally: ' , ref. ].
+	^ ref.
 ]
 
 { #category : #magritte }
@@ -1701,12 +1790,50 @@ GtGitRepository >> pull [
 
 { #category : #private }
 GtGitRepository >> pullImageBranch: aBranch into: aWorkingCopy [
+	^ self
+		pullIntegrationRef: (self
+				integrationRefForImageBranch: aBranch
+				ifUnavailable: [ :message | self error: message. ])
+		into: aWorkingCopy.
+]
+
+{ #category : #private }
+GtGitRepository >> pullIntegrationRef: aRef into: aWorkingCopy [
+	^ self
+		pullIntegrationRef: aRef
+		into: aWorkingCopy
+		expectedOrigin: nil.
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> pullIntegrationRef: aRef into: aWorkingCopy expectedOrigin: expectedOrigin [
 	| ref commitId |
 	ref := self
-			integrationRefForImageBranch: aBranch
-			ifUnavailable: [ :message | self error: message ].
-	commitId := self fetchIntegrationRef: ref.
-	aWorkingCopy mergeCommit: (self repository commitFromGitCommit: commitId)
+			validatedIntegrationRef: aRef
+			ifUnavailable: [ :message | self error: message. ].
+	aWorkingCopy
+		ifNil: [ (self repository
+				runGitWithArgs: #('status' '--porcelain' '--untracked-files=all'))
+				ifNotEmpty: [ self error: 'Filesystem pull requires a clean checkout.'. ]. ].
+	commitId := self fetchIntegrationRef: ref expectedOrigin: expectedOrigin.
+	aWorkingCopy
+		ifNotNil: [ ^ aWorkingCopy mergeCommit: (self repository commitFromGitCommit: commitId). ].
+	^ self repository
+		runGitWithArgs: {'merge'.
+				'--ff'.
+				'--no-edit'.
+				'--no-autostash'.
+				commitId}.
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> pullIntegrationRefForImageBranch: aBranch fallback: fallbackRef ifUnavailable: aBlock [
+	^ self
+		integrationRefForImageBranch: aBranch
+		fallbackDo: [ fallbackRef
+				ifNil: [ self
+						originDefaultIntegrationRefIfUnavailable: [ :message | ^ aBlock value: message. ]. ]. ]
+		ifUnavailable: aBlock.
 ]
 
 { #category : #'api - actions' }
@@ -1718,17 +1845,52 @@ GtGitRepository >> push [
 
 { #category : #private }
 GtGitRepository >> pushImageBranch: branch [
-	| trackingRef remoteRef imageCommit upstreamCommit location temporary |
+	^ self
+		pushImageBranch: branch
+		integrationRef: (self
+				integrationRefForImageBranch: branch
+				ifUnavailable: [ :message | self error: message. ]).
+]
+
+{ #category : #private }
+GtGitRepository >> pushImageBranch: branch integrationRef: aRef [
+	^ self
+		pushImageBranch: branch
+		integrationRef: aRef
+		expectedDestination: nil.
+]
+
+{ #category : #'integration operations' }
+GtGitRepository >> pushImageBranch: branch integrationRef: aRef expectedDestination: expectedDestination [
+	| value cleanupError |
+	value := self
+			pushImageBranch: branch
+			integrationRef: aRef
+			expectedDestination: expectedDestination
+			onPublished: [ :output |  ]
+			onCleanupFailure: [ :error :location | cleanupError := error. ].
+	cleanupError ifNotNil: [ cleanupError signal. ].
+	^ value.
+]
+
+{ #category : #private }
+GtGitRepository >> pushImageBranch: branch integrationRef: aRef expectedDestination: expectedDestination onPublished: publishedBlock onCleanupFailure: cleanupBlock [
+	| trackingRef remoteRef imageCommit upstreamCommit location temporary output |
 	trackingRef := self
-			integrationRefForImageBranch: branch
-			ifUnavailable: [ :message | self error: message ].
+			validatedIntegrationRef: aRef
+			ifUnavailable: [ :message | self error: message. ].
 	remoteRef := 'refs/heads/'
 			, (trackingRef allButFirst: 'refs/remotes/origin/' size).
 	imageCommit := (self repository
 			runGitWithArgs: {'rev-parse'.
 					'--verify'.
 					'refs/heads/' , branch , '^{commit}'}) first.
-	upstreamCommit := self fetchIntegrationRef: trackingRef.
+	(expectedDestination notNil and: [ imageCommit ~= expectedDestination fifth. ])
+		ifTrue: [ self error: 'Image history changed after review; no push was run.'. ].
+	self assertPushDestination: expectedDestination.
+	upstreamCommit := self
+			fetchIntegrationRef: trackingRef
+			expectedOrigin: (expectedDestination ifNotNil: [ expectedDestination third. ]).
 	location := FileLocator temp / ('gt-git-push-' , UUID new asString).
 	temporary := IceGitCliRepository on: location.
 	[ self repository
@@ -1744,17 +1906,47 @@ GtGitRepository >> pushImageBranch: branch [
 				'--no-edit'.
 				'--no-autostash'.
 				imageCommit}.
-	temporary
-		runGitWithArgs: {'push'.
-				'--no-follow-tags'.
-				'origin'.
-				'HEAD:' , remoteRef} ]
+	(GtGitRepository fromIcebergRepository: temporary)
+		assertPushDestination: expectedDestination.
+	output := temporary
+			runGitWithArgs: {'push'.
+					'--no-follow-tags'.
+					'origin'.
+					'HEAD:' , remoteRef}.
+	publishedBlock value: output.
+	output. ]
 		ensure: [ (location / '.git') isFile
-				ifTrue: [ self repository
+				ifTrue: [ [ self repository
 						runGitWithArgs: {'worktree'.
 								'remove'.
 								'--force'.
-								location fullName} ] ]
+								location fullName}. ]
+						on: Error
+						do: [ :error | cleanupBlock value: error value: location. ]. ]. ].
+]
+
+{ #category : #'image branches' }
+GtGitRepository >> pushIntegrationRefForImageBranch: aBranch fallback: fallbackRef ifUnavailable: aBlock [
+	^ self
+		pullIntegrationRefForImageBranch: aBranch
+		fallback: fallbackRef
+		ifUnavailable: aBlock.
+]
+
+{ #category : #'integration operations' }
+GtGitRepository >> pushOriginKeyFor: aUrl [
+	| file |
+	(aUrl beginsWith: 'file://')
+		ifTrue: [ file := aUrl asZnUrl.
+			((file host isNil or: [ file host isEmpty. ])
+				or: [ file host = 'localhost'. ])
+				ifTrue: [ ^ (GtGitImageWorktrees new normalizedDirectory: file asFileReference) fullName. ]. ].
+	aUrl asFileReference isAbsolute
+		ifTrue: [ ^ (GtGitImageWorktrees new normalizedDirectory: aUrl asFileReference) fullName. ].
+	((aUrl includesSubstring: '://') or: [ aUrl includes: $:. ])
+		ifTrue: [ ^ aUrl. ].
+	^ (GtGitImageWorktrees new normalizedDirectory: self repository location / aUrl)
+		fullName.
 ]
 
 { #category : #private }
@@ -1980,6 +2172,17 @@ GtGitRepository >> updateBaselines: aCollectionOfNames [
 	changes := self baselineChangesFrom: self baselines to: aCollectionOfNames.
 	changes first do: [ :each | self removeBaseline: each ].
 	changes second do: [ :each | self addBaseline: each ]
+]
+
+{ #category : #private }
+GtGitRepository >> validatedIntegrationRef: ref ifUnavailable: aBlock [
+	((ref beginsWith: 'refs/remotes/origin/')
+		and: [ (ref ~= 'refs/remotes/origin/HEAD'
+				and: [ (ref beginsWith: 'refs/remotes/origin/gt-images/') not. ])
+				and: [ self repository isValidFullRefName: ref. ]. ])
+		ifFalse: [ ^ aBlock
+				value: 'The integration ref must name a single non-image branch on origin.'. ].
+	^ ref.
 ]
 
 { #category : #'gt - extensions' }
