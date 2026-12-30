@@ -4,6 +4,16 @@ Class {
 	#category : #'GToolkit4Git-Examples'
 }
 
+{ #category : #testing }
+GtGitImageWorktreesExamples class >> isAbstract [
+	^ self isSupportedPlatform not.
+]
+
+{ #category : #testing }
+GtGitImageWorktreesExamples class >> isSupportedPlatform [
+	^ OSPlatform current isLinux.
+]
+
 { #category : #private }
 GtGitImageWorktreesExamples >> advanceIntegrationOriginFor: manager file: file contents: contents [
 	| root |
@@ -8101,6 +8111,20 @@ GtGitImageWorktreesExamples >> partialRemovalRefreshesWorkspace [
 		assert: (manager commitFor: 'refs/heads/gt-images/image' in: repository) notNil.
 	self assert: result workspace worktrees size equals: 1.
 	^ result.
+]
+
+{ #category : #examples }
+GtGitImageWorktreesExamples >> platformGuard [
+	<gtExample>
+	| factory |
+	self assert: self class isSupportedPlatform equals: OSPlatform current isLinux.
+	self assert: self class isAbstract equals: self class isSupportedPlatform not.
+	factory := GtRrChecksFactory new.
+	factory addExampleClass: self class.
+	self
+		assert: (factory tasks anySatisfy: [ :task | task exampleClassName = self class name. ])
+		equals: self class isSupportedPlatform.
+	^ factory.
 ]
 
 { #category : #'examples - contextual pull' }
