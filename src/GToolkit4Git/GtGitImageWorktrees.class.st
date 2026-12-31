@@ -779,7 +779,7 @@ GtGitImageWorktrees >> imageRepositoryPathsIn: workspace requested: requested [
 
 { #category : #private }
 GtGitImageWorktrees >> inferredBuildRefAt: checkout path: path [
-	| branch tags |
+	| branch tags metacelloRef |
 	branch := [ self gitTextAt: checkout args: #('symbolic-ref' '--quiet' 'HEAD'). ]
 			on: GtGitCliCommandError
 			do: [ :error | 
@@ -803,6 +803,12 @@ GtGitImageWorktrees >> inferredBuildRefAt: checkout path: path [
 			^ 'refs/remotes/origin/' , branch. ].
 	tags := (self gitTextAt: checkout args: #('tag' '--points-at' 'HEAD')) lines
 			reject: #isEmpty.
+	tags size > 1
+		ifTrue: [ metacelloRef := self
+					metacelloBuildRefAt: checkout
+					path: path
+					tags: tags.
+			metacelloRef ifNotNil: [ ^ metacelloRef. ]. ].
 	tags size = 1
 		ifFalse: [ self
 				error: 'Select a ref for ' , path , ' (' , tags size asString
@@ -1028,6 +1034,72 @@ GtGitImageWorktrees >> manifestEntriesFrom: aPath [
 	file isFile
 		ifFalse: [ self error: 'Manifest does not exist: ' , file fullName. ].
 	^ self parseManifest: file contents.
+]
+
+{ #category : #'private - manifest generation' }
+GtGitImageWorktrees >> metacelloBuildRefAt: checkout path: path tags: tags [
+	| origin originPath tag |
+	origin := PureGitUrl
+			with: (self gitTextAt: checkout args: #('remote' 'get-url' 'origin')).
+	(origin isNetworkUrl and: [ origin hostname asLowercase = 'github.com'. ])
+		ifFalse: [ ^ nil. ].
+	originPath := origin ownerName , '/' , origin repositoryName.
+	originPath asLowercase = path asLowercase ifFalse: [ ^ nil. ].
+	tag := self
+			metacelloTagFor: originPath
+			matching: tags
+			requests: self metacelloRepositoryRequests.
+	^ tag ifNotNil: [ 'refs/tags/' , tag. ].
+]
+
+{ #category : #'private - manifest generation' }
+GtGitImageWorktrees >> metacelloRepositoryRequests [
+	| requests |
+	requests := OrderedCollection new.
+	MetacelloProjectRegistration registry registrations
+		do: [ :registration | 
+			registration repositoryDescriptions
+				do: [ :description | requests add: registration projectName -> description. ]. ].
+	(MetacelloProjectRegistration baselineClasses
+		select: [ :baseline | baseline methods anySatisfy: [ :method | method hasPragmaNamed: #baseline. ]. ])
+		do: [ :baseline | 
+			[ (baseline project version: 'baseline') spec
+				projectDo: [ :reference | 
+					reference repositorySpecs
+						do: [ :repository | requests add: baseline name -> repository description. ]. ]
+				packageDo: [ :package |  ]
+				groupDo: [ :group |  ]. ]
+				on: Error
+				do: [ :error | 
+					self
+						error: 'Cannot inspect Metacello baseline ' , baseline name , ': ' , error messageText. ]. ].
+	^ requests.
+]
+
+{ #category : #'private - manifest generation' }
+GtGitImageWorktrees >> metacelloTagFor: path matching: tags requests: requests [
+	| versions evidence |
+	versions := Set new.
+	evidence := OrderedCollection new.
+	requests
+		do: [ :request | 
+			| description repository |
+			description := request value.
+			(description beginsWith: 'github://')
+				ifTrue: [ repository := MCGitHubRepository parseLocation: description version: nil.
+					(repository projectPath asLowercase = path asLowercase
+						and: [ description beginsWith: 'github://' , repository projectPath , ':'. ])
+						ifTrue: [ repository projectVersion
+								ifNotEmpty: [ versions add: repository projectVersion.
+									evidence add: request. ]. ]. ]. ].
+	versions ifEmpty: [ ^ nil. ].
+	versions size = 1
+		ifFalse: [ self
+				error: 'Conflicting Metacello refs for ' , path , ': ' , evidence printString
+						, '; supply a base manifest'. ].
+	^ (tags includes: versions anyOne)
+		ifTrue: [ versions anyOne. ]
+		ifFalse: [ nil. ].
 ]
 
 { #category : #paths }

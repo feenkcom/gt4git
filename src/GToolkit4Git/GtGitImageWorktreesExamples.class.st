@@ -6424,6 +6424,34 @@ GtGitImageWorktreesExamples >> generatedLinkedAndOrdinaryManifest [
 	^ result.
 ]
 
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> generatedManifestBaseOverridesMetacelloTag [
+	<gtExample>
+	| fixture manager output base result entry |
+	fixture := self manifestGenerationMetacelloFixture.
+	manager := fixture at: #manager.
+	output := fixture at: #output.
+	base := (fixture at: #root) / 'base-metacello.tsv'.
+	base
+		writeStreamDo: [ :stream | 
+			stream
+				nextPutAll: (String tab
+						join: {'gt-worktree-examples/manifest-source'.
+								'git@github.com:gt-worktree-examples/manifest-source.git'.
+								'refs/tags/v1'.
+								'retained-alias'});
+				lf. ].
+	result := manager
+			generateManifestFrom: (fixture at: #source)
+			to: output
+			base: base.
+	self assert: result isSuccess.
+	entry := (manager manifestEntriesFrom: output) first.
+	self assert: entry buildRef equals: 'refs/tags/v1'.
+	self assert: entry bootstrapAlias equals: 'retained-alias'.
+	^ result.
+]
+
 { #category : #examples }
 GtGitImageWorktreesExamples >> generatedManifestFromInstalledImage [
 	<gtExample>
@@ -6527,6 +6555,42 @@ GtGitImageWorktreesExamples >> generatedManifestReplacesOutputSymlink [
 		equals: 'owner/repo'.
 	self assert: (self generationSourceSnapshotFor: fixture) equals: before.
 	self assertNoGenerationStagingFor: output.
+	^ result.
+]
+
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> generatedManifestResolvesMetacelloTag [
+	<gtExample>
+	| fixture manager checkout output result entries before |
+	fixture := self manifestGenerationMetacelloFixture.
+	manager := fixture at: #manager.
+	checkout := fixture at: #checkout.
+	output := fixture at: #output.
+	#('git@github.com:gt-worktree-examples/manifest-source.git' 'https://github.com/gt-worktree-examples/manifest-source.git' 'ssh://git@github.com/gt-worktree-examples/manifest-source.git')
+		do: [ :origin | 
+			manager
+				gitRawAt: checkout
+				args: {'remote'.
+						'set-url'.
+						'origin'.
+						origin}.
+			before := {manager gitRawAt: checkout args: #('show-ref').
+					(checkout / '.git' / 'HEAD') contents.
+					(checkout / '.git' / 'config') contents.
+					checkout / '.git' / 'index'
+						binaryReadStreamDo: [ :stream | stream upToEnd. ]}.
+			result := manager generateManifestFrom: (fixture at: #source) to: output.
+			self assert: result isSuccess.
+			entries := manager manifestEntriesFrom: output.
+			self assert: entries first buildRef equals: 'refs/tags/v2'.
+			self assert: entries first originUrl equals: origin.
+			self
+				assert: {manager gitRawAt: checkout args: #('show-ref').
+						(checkout / '.git' / 'HEAD') contents.
+						(checkout / '.git' / 'config') contents.
+						checkout / '.git' / 'index'
+							binaryReadStreamDo: [ :stream | stream upToEnd. ]}
+				equals: before. ].
 	^ result.
 ]
 
@@ -7203,6 +7267,60 @@ GtGitImageWorktreesExamples >> manifestGenerationFixture [
 		#output -> output} asDictionary.
 ]
 
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> manifestGenerationMetacelloFixture [
+	<gtExample>
+	| manager root source checkout output |
+	manager := self lifecycleFixture.
+	root := manager cacheDirectory parent.
+	source := (root / 'metacello-source') ensureCreateDirectory.
+	checkout := source / 'gt-worktree-examples' / 'manifest-source'.
+	checkout parent ensureCreateDirectory.
+	manager
+		gitRawAt: root
+		args: {'clone'.
+				'--quiet'.
+				'--no-hardlinks'.
+				(root / 'origin') fullName.
+				checkout fullName}.
+	manager
+		gitRawAt: checkout
+		args: #('remote' 'set-url' 'origin' 'git@github.com:gt-worktree-examples/manifest-source.git').
+	manager
+		gitRawAt: checkout
+		args: #('-c' 'user.name=GT Example' '-c' 'user.email=gt-example@example.invalid' 'tag' '--annotate' '--message=Requested tag' 'v2').
+	manager gitRawAt: checkout args: #('checkout' '--quiet' '--detach' 'HEAD').
+	output := root / 'metacello-manifest.tsv'.
+	^ {#manager -> manager.
+		#root -> root.
+		#source -> source.
+		#checkout -> checkout.
+		#output -> output} asDictionary.
+]
+
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> manifestGenerationMetacelloTagMustMatchHead [
+	<gtExample>
+	| fixture manager checkout output result |
+	fixture := self manifestGenerationMetacelloFixture.
+	manager := fixture at: #manager.
+	checkout := fixture at: #checkout.
+	output := fixture at: #output.
+	GtGitImageWorktreeExamples new
+		commit: 'Different commit from requested tag'
+		in: (IceGitCliRepository on: checkout).
+	manager gitRawAt: checkout args: #('tag' 'other-v1').
+	manager gitRawAt: checkout args: #('tag' 'other-v2').
+	output writeStreamDo: [ :stream | stream nextPutAll: 'keep previous'. ].
+	result := manager generateManifestFrom: (fixture at: #source) to: output.
+	self assert: result isSuccess not.
+	self
+		assert: ((result failed first at: #value) messageText includesSubstring: 'matching tags').
+	self assert: output contents equals: 'keep previous'.
+	self assertNoGenerationStagingFor: output.
+	^ result.
+]
+
 { #category : #examples }
 GtGitImageWorktreesExamples >> manifestGenerationProtectsGitMetadata [
 	<gtExample>
@@ -7457,6 +7575,34 @@ GtGitImageWorktreesExamples >> manifestGenerationRejectsImageOrMissingOriginBran
 	^ results.
 ]
 
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> manifestGenerationRejectsUnrelatedMetacelloOrigin [
+	<gtExample>
+	| fixture manager checkout output results result |
+	fixture := self manifestGenerationMetacelloFixture.
+	manager := fixture at: #manager.
+	checkout := fixture at: #checkout.
+	output := fixture at: #output.
+	results := OrderedCollection new.
+	#('git@gitlab.com:gt-worktree-examples/manifest-source.git' 'git@github.com:another-owner/manifest-source.git' 'git@github.com:gt-worktree-examples/another-repo.git')
+		do: [ :origin | 
+			manager
+				gitRawAt: checkout
+				args: {'remote'.
+						'set-url'.
+						'origin'.
+						origin}.
+			output writeStreamDo: [ :stream | stream nextPutAll: 'keep previous'. ].
+			result := manager generateManifestFrom: (fixture at: #source) to: output.
+			self assert: result isSuccess not.
+			self
+				assert: ((result failed first at: #value) messageText includesSubstring: 'matching tags').
+			self assert: output contents equals: 'keep previous'.
+			self assertNoGenerationStagingFor: output.
+			results add: result. ].
+	^ results.
+]
+
 { #category : #examples }
 GtGitImageWorktreesExamples >> manifestGenerationValidatesAllBeforePublication [
 	<gtExample>
@@ -7484,6 +7630,55 @@ GtGitImageWorktreesExamples >> manifestGenerationValidatesAllBeforePublication [
 	self assert: (self generationSourceSnapshotFor: fixture) equals: before.
 	self assertNoGenerationStagingFor: output.
 	^ result.
+]
+
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> metacelloTagResolutionEvidence [
+	<gtExample>
+	| manager requests tag |
+	manager := GtGitImageWorktrees new.
+	requests := {#Parent -> 'github://owner/repo:release\/v2/src'.
+			#OtherParent -> 'github://owner/repo:release\/v2/other'.
+			#Unversioned -> 'github://owner/repo/src'.
+			#DifferentOwner -> 'github://another/repo:v1/src'.
+			#DifferentHost -> 'gitlab://owner/repo:v1/src'}.
+	tag := manager
+			metacelloTagFor: 'owner/repo'
+			matching: #('v1' 'release/v2')
+			requests: requests.
+	self assert: tag equals: 'release/v2'.
+	self
+		assert: (manager
+				metacelloTagFor: 'owner/repo'
+				matching: #('v1' 'v3')
+				requests: requests) isNil.
+	self
+		assert: (manager
+				metacelloTagFor: 'unknown/repo'
+				matching: #('v1' 'release/v2')
+				requests: requests) isNil.
+	^ requests.
+]
+
+{ #category : #'examples - manifest generation' }
+GtGitImageWorktreesExamples >> metacelloTagResolutionRejectsConflictingRequests [
+	<gtExample>
+	| manager requests error |
+	manager := GtGitImageWorktrees new.
+	requests := {#Parent -> 'github://owner/repo:v1/src'.
+			#OtherParent -> 'github://owner/repo:v2/src'}.
+	error := [ manager
+			metacelloTagFor: 'owner/repo'
+			matching: #('v1' 'v2')
+			requests: requests.
+		nil. ] on: Error do: [ :exception | exception. ].
+	self assert: error notNil.
+	self
+		assert: (error messageText includesSubstring: 'Conflicting Metacello refs').
+	self assert: (error messageText includesSubstring: 'Parent').
+	self assert: (error messageText includesSubstring: 'OtherParent').
+	self assert: (error messageText includesSubstring: 'base manifest').
+	^ error.
 ]
 
 { #category : #examples }
